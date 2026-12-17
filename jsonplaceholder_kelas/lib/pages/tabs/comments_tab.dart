@@ -11,7 +11,14 @@ class CommentsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return AsyncDataView<Comments>(
       label: 'Comments',
+      description: 'Percakapan yang menanggapi setiap post.',
+      icon: Icons.chat_bubble_outline,
       fetcher: ApiService.fetchComments,
+      matches: (comment, query) =>
+          '${comment.id} ${comment.postId} ${comment.name} '
+                  '${comment.email} ${comment.body}'
+              .toLowerCase()
+              .contains(query),
       itemBuilder: (context, item) => CommentWidget(comments: item),
     );
   }

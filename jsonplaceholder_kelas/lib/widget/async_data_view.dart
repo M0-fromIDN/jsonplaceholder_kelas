@@ -1,17 +1,25 @@
 import 'package:flutter/material.dart';
 
-/// Reusable wrapper that handles 4 states automatically:
-/// A. Loading  B. Error (with retry button)  C. Empty  D. Success
-/// (total counter, scrollable list, pull-to-refresh).
+const _cream = Color(0xFFFFF0D8);
+const _muted = Color(0xFFD8C9B1);
+const _forest = Color(0xFF294329);
+const _ink = Color(0xFF483B38);
+
 class AsyncDataView<T> extends StatefulWidget {
   final Future<List<T>> Function() fetcher;
   final String label;
+  final String description;
+  final IconData icon;
+  final bool Function(T item, String query) matches;
   final Widget Function(BuildContext context, T item) itemBuilder;
 
   const AsyncDataView({
     super.key,
     required this.fetcher,
     required this.label,
+    required this.description,
+    required this.icon,
+    required this.matches,
     required this.itemBuilder,
   });
 
@@ -21,7 +29,9 @@ class AsyncDataView<T> extends StatefulWidget {
 
 class _AsyncDataViewState<T> extends State<AsyncDataView<T>>
     with AutomaticKeepAliveClientMixin {
+  final _searchController = TextEditingController();
   late Future<List<T>> _future;
+  String _query = '';
 
   @override
   bool get wantKeepAlive => true;
@@ -32,19 +42,23 @@ class _AsyncDataViewState<T> extends State<AsyncDataView<T>>
     _future = widget.fetcher();
   }
 
-  void _retry() {
-    setState(() {
-      _future = widget.fetcher();
-    });
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _reload() {
+    setState(() => _future = widget.fetcher());
   }
 
   Future<void> _refresh() async {
-    final f = widget.fetcher();
-    setState(() => _future = f);
+    final nextFuture = widget.fetcher();
+    setState(() => _future = nextFuture);
     try {
-      await f;
+      await nextFuture;
     } catch (_) {
-      // error is displayed by the FutureBuilder
+      // FutureBuilder displays the request error.
     }
   }
 
@@ -54,94 +68,192 @@ class _AsyncDataViewState<T> extends State<AsyncDataView<T>>
     return FutureBuilder<List<T>>(
       future: _future,
       builder: (context, snapshot) {
-        // A. Loading
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text('Memuat ${widget.label}...'),
-              ],
-            ),
-          );
-        }
-
-        // B. Error
-        if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.error_outline,
-                      size: 56, color: Theme.of(context).colorScheme.error),
-                  const SizedBox(height: 12),
-                  Text(
-                    '${snapshot.error}',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: _retry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Coba Lagi'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-
         final items = snapshot.data ?? <T>[];
+        final filteredItems = items
+            .where((item) => widget.matches(item, _query.trim().toLowerCase()))
+            .toList();
 
-        // C. Empty
-        if (items.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.inbox_outlined, size: 56, color: Colors.grey),
-                const SizedBox(height: 12),
-                Text('Data ${widget.label} kosong'),
-              ],
-            ),
-          );
-        }
-
-        // D. Success
         return Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              padding: const EdgeInsets.fromLTRB(26, 28, 26, 20),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Total: ${widget.label} ${items.length}',
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.bold),
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: _muted,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Icon(widget.icon, color: _forest, size: 23),
                   ),
-                  const Text('Tarik ke bawah untuk refresh'),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.label,
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 23,
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.description,
+                          style: const TextStyle(
+                            color: Color(0xFF6D5E53),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: const BoxDecoration(
+                      color: _cream,
+                      borderRadius: BorderRadius.all(Radius.circular(30)),
+                    ),
+                    child: Text(
+                      snapshot.hasData
+                          ? '${filteredItems.length} items'
+                          : '— items',
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _refresh,
-                child: ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) =>
-                      widget.itemBuilder(context, items[i]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 0, 26, 18),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _cream,
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x14000000),
+                      blurRadius: 16,
+                      offset: Offset(0, 5),
+                    ),
+                  ],
                 ),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: 'Cari ${widget.label.toLowerCase()}...',
+                    hintStyle: const TextStyle(color: Color(0xFF816E5E)),
+                    prefixIcon: const Icon(
+                      Icons.search,
+                      color: Color(0xFF816E5E),
+                    ),
+                    suffixIcon: IconButton(
+                      tooltip: 'Refresh ${widget.label}',
+                      onPressed: _reload,
+                      icon: const Icon(Icons.refresh, color: _forest),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _buildResults(
+                snapshot: snapshot,
+                items: filteredItems,
+                onRefresh: _refresh,
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildResults({
+    required AsyncSnapshot<List<T>> snapshot,
+    required List<T> items,
+    required Future<void> Function() onRefresh,
+  }) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return const Center(
+        child: CircularProgressIndicator(color: _forest),
+      );
+    }
+
+    if (snapshot.hasError) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_outlined, size: 48, color: _forest),
+              const SizedBox(height: 12),
+              Text(
+                'Tidak dapat memuat ${widget.label.toLowerCase()}',
+                style: const TextStyle(
+                  color: _ink,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${snapshot.error}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _ink),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _reload,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Coba lagi'),
+                style: FilledButton.styleFrom(backgroundColor: _forest),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (items.isEmpty) {
+      return Center(
+        child: Text(
+          _query.isEmpty
+              ? 'Data ${widget.label.toLowerCase()} kosong'
+              : 'Tidak ada hasil untuk "$_query"',
+          style: const TextStyle(color: _ink, fontSize: 15),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      color: _forest,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(26, 2, 26, 28),
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: items.length,
+        itemBuilder: (context, index) =>
+            widget.itemBuilder(context, items[index]),
+      ),
     );
   }
 }

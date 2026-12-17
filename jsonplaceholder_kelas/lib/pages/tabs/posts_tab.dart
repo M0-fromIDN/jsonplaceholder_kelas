@@ -11,7 +11,13 @@ class PostsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return AsyncDataView<Posts>(
       label: 'Posts',
+      description: 'Cerita dan pembaruan terbaru dari komunitas.',
+      icon: Icons.article_outlined,
       fetcher: ApiService.fetchPosts,
+      matches: (post, query) =>
+          '${post.id} ${post.userId} ${post.title} ${post.body}'
+              .toLowerCase()
+              .contains(query),
       itemBuilder: (context, item) => PostWidget(posts: item),
     );
   }

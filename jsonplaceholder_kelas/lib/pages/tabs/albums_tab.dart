@@ -11,7 +11,12 @@ class AlbumsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return AsyncDataView<Albums>(
       label: 'Albums',
+      description: 'Koleksi album foto milik setiap pengguna.',
+      icon: Icons.photo_library_outlined,
       fetcher: ApiService.fetchAlbums,
+      matches: (album, query) => '${album.id} ${album.userId} ${album.title}'
+          .toLowerCase()
+          .contains(query),
       itemBuilder: (context, item) => AlbumWidget(albums: item),
     );
   }

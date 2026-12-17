@@ -11,7 +11,12 @@ class PhotosTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return AsyncDataView<Photos>(
       label: 'Photos',
+      description: 'Jelajahi koleksi foto dari semua album.',
+      icon: Icons.image_outlined,
       fetcher: ApiService.fetchPhotos,
+      matches: (photo, query) => '${photo.id} ${photo.albumId} ${photo.title}'
+          .toLowerCase()
+          .contains(query),
       itemBuilder: (context, item) => PhotoWidget(photos: item),
     );
   }
